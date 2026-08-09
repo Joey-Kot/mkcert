@@ -1,0 +1,230 @@
+name: Build and publish Latest
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - dev
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-release-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+  CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+  AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            arch: x86_64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            package_dir: mkcert-linux-x86_64
+            asset: mkcert-linux-x86_64.tar.gz
+          - platform: linux
+            arch: arm64
+            runner: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
+            package_dir: mkcert-linux-arm64
+            asset: mkcert-linux-arm64.tar.gz
+          - platform: macos
+            arch: x86_64
+            runner: macos-14
+            target: x86_64-apple-darwin
+            package_dir: mkcert-macos-x86_64
+            asset: mkcert-macos-x86_64.zip
+          - platform: macos
+            arch: arm64
+            runner: macos-14
+            target: aarch64-apple-darwin
+            package_dir: mkcert-macos-arm64
+            asset: mkcert-macos-arm64.zip
+          - platform: windows
+            arch: x86_64
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            msvc_arch: x64
+            package_dir: mkcert-windows-x86_64
+            asset: mkcert-windows-x86_64.zip
+          - platform: windows
+            arch: arm64
+            runner: windows-2022
+            target: aarch64-pc-windows-msvc
+            msvc_arch: amd64_arm64
+            package_dir: mkcert-windows-arm64
+            asset: mkcert-windows-arm64.zip
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.0
+          targets: ${{ matrix.target }}
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.target }}
+
+      - name: Install Linux ARM64 cross compiler
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gcc-aarch64-linux-gnu
+
+      - name: Configure MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      - name: Package macOS or Linux archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          package_root="dist/${{ matrix.package_dir }}"
+          mkdir -p "$package_root/THIRD_PARTY_LICENSES"
+
+          cp "target/${{ matrix.target }}/release/mkcert" "$package_root/mkcert"
+          chmod 0755 "$package_root/mkcert"
+          cp README.md README_ZH.md LICENSE NOTICE AUTHORS THIRD_PARTY_LICENSES.md "$package_root/"
+          cp -R THIRD_PARTY_LICENSES/. "$package_root/THIRD_PARTY_LICENSES/"
+
+          if [[ "${{ matrix.platform }}" == "macos" ]]; then
+            (
+              cd dist
+              zip -qry "${{ matrix.asset }}" "${{ matrix.package_dir }}"
+            )
+          else
+            tar -C dist -czf "dist/${{ matrix.asset }}" "${{ matrix.package_dir }}"
+          fi
+
+          (
+            cd dist
+            if command -v sha256sum; then
+              sha256sum "${{ matrix.asset }}"
+            else
+              shasum -a 256 "${{ matrix.asset }}"
+            fi
+          ) > "dist/${{ matrix.asset }}.sha256"
+
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $packageRoot = Join-Path "dist" "${{ matrix.package_dir }}"
+          $licenseRoot = Join-Path $packageRoot "THIRD_PARTY_LICENSES"
+          New-Item -ItemType Directory -Path $licenseRoot -Force
+
+          Copy-Item "target/${{ matrix.target }}/release/mkcert.exe" $packageRoot
+          Copy-Item README.md, README_ZH.md, LICENSE, NOTICE, AUTHORS, THIRD_PARTY_LICENSES.md $packageRoot
+          Copy-Item "THIRD_PARTY_LICENSES/*" $licenseRoot
+
+          $archive = Join-Path "dist" "${{ matrix.asset }}"
+          Compress-Archive -Path $packageRoot -DestinationPath $archive -CompressionLevel Optimal
+
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksum = "$hash  ${{ matrix.asset }}`n"
+          [System.IO.File]::WriteAllText(
+            "$archive.sha256",
+            $checksum,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Upload packaged archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            dist/${{ matrix.asset }}
+            dist/${{ matrix.asset }}.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Replace Latest release
+    needs:
+      - build
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify release archives and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          archive_count="$(find dist -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) | wc -l)"
+          checksum_count="$(find dist -maxdepth 1 -type f -name '*.sha256' | wc -l)"
+
+          test "$archive_count" -eq 6
+          test "$checksum_count" -eq 6
+
+          for checksum in dist/*.sha256; do
+            sed -i 's/\r$//' "$checksum"
+            (
+              cd dist
+              sha256sum --check "$(basename "$checksum")"
+            )
+          done
+
+      - name: Force-update Latest tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git tag --force Latest "$GITHUB_SHA"
+          git push --force origin refs/tags/Latest
+
+      - name: Replace GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if gh release view Latest; then
+            gh release delete Latest --yes
+          fi
+
+          gh release create Latest \
+            dist/*.zip \
+            dist/*.tar.gz \
+            dist/*.sha256 \
+            --title Latest \
+            --notes "Rolling release built from commit $GITHUB_SHA. The Latest tag and all assets are replaced on each successful run." \
+            --latest \
+            --verify-tag

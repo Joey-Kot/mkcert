@@ -1,0 +1,50 @@
+[package]
+name = "mkcert"
+version = "1.4.4"
+edition = "2024"
+rust-version = "1.97"
+description = "A simple zero-config tool to make locally trusted development certificates"
+license = "MIT"
+authors = ["Joey Kot <joey.kot.x@gmail.com>"]
+
+[dependencies]
+anyhow = "1.0"
+email_address = { version = "0.2.9", default-features = false }
+glob = "0.3"
+idna = "1.1"
+num-bigint = "0.4"
+p12-keystore = { version = "0.3.1", default-features = false }
+p384 = { version = "0.14", features = ["ecdsa", "pem", "pkcs8"] }
+pem = "3.0"
+rand = "0.10"
+regex = "1.11"
+rustls-native-certs = "0.8.4"
+sha1 = "0.10"
+sha2 = "0.11"
+tempfile = "3.20"
+time = { version = "0.3", features = ["formatting", "macros"] }
+url = "2.5"
+which = "8.0"
+x509-cert = { version = "0.3.0", features = ["builder"] }
+x509-parser = { version = "0.18.1", features = ["verify"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = "1.10"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+] }
+
+[dev-dependencies]
+assert_cmd = "2.0"
+predicates = "3.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
