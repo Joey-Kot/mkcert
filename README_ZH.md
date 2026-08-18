@@ -2,7 +2,7 @@
 
 # mkcert
 
-`mkcert` 是一个零配置命令行工具，用于创建本地证书颁发机构（CA）和受本机信任的开发证书。这个 Rust 重写版本的根 CA 和默认签发证书均使用 ECDSA P-384。
+`mkcert` 是一个命令行工具，用于创建本地证书颁发机构（CA）和受本机信任的开发证书。这个 Rust 重写版本的根 CA 和默认签发证书均使用 ECDSA P-384。
 
 本项目 fork 并修改自 [FiloSottile/mkcert](https://github.com/FiloSottile/mkcert)。
 
@@ -48,23 +48,30 @@ $actual -eq $expected
 
 ## 使用方法
 
-所有选项都必须放在证书名称之前。运行 `mkcert -help` 可查看完整的命令行帮助。
+所有选项都必须放在证书名称之前。运行 `mkcert --help` 可查看完整的命令行帮助。
 
 ### 安装本地 CA
 
-如果本地 CA 尚不存在，则创建该 CA，并将其安装到检测到的信任库中：
+创建本地 CA，并将其安装到检测到的信任库中。首次创建 CA 时必须提供 `--install-cn` 和 `--install-o`，`--install-ou` 为可选项：
 
 ```console
-mkcert -install
+mkcert --install \
+  --install-cn "本地开发 CA" \
+  --install-o "示例组织" \
+  --install-ou "开发部门"
 ```
 
-也可以在安装 CA 的同时签发证书：
+CN 和 O 会写入 CA 证书；未提供 `--install-ou` 时，OU 不会写入。这些参数只影响 `CAROOT` 中新 CA 的创建；CA 创建后，后续命令不需要再次提供。
+
+首次创建 CA 时，签发证书必须作为独立步骤执行。创建并安装 CA 后，再运行一条命令签发证书：
 
 ```console
-mkcert -install localhost 127.0.0.1 ::1
+mkcert localhost 127.0.0.1 ::1
 ```
 
 ### 生成证书
+
+当前 `CAROOT` 中必须已存在通过 `mkcert --install` 创建的 CA。
 
 为单个域名生成证书：
 
@@ -73,6 +80,18 @@ mkcert example.test
 ```
 
 该命令会在当前目录中生成 `example.test.pem` 和 `example.test-key.pem`。
+
+可以指定所签发证书的 CN、O 和 OU：
+
+```console
+mkcert \
+  --issue-cn "service.example.test" \
+  --issue-o "示例组织" \
+  --issue-ou "Web 团队" \
+  example.test
+```
+
+三个字段均为可选项。未提供 `--issue-cn`、`--issue-o` 或 `--issue-ou` 时，对应字段不会写入所签发的证书。命令末尾的主机名仍会写入主题备用名称（SAN）扩展。
 
 生成一张包含多个域名、通配符域名、IPv4 地址和 IPv6 地址的证书：
 
@@ -91,19 +110,19 @@ mkcert user@example.test https://example.test
 ### 指定输出路径
 
 ```console
-mkcert -cert-file ./certs/example.pem -key-file ./certs/example-key.pem example.test
+mkcert --cert-file ./certs/example.pem --key-file ./certs/example-key.pem example.test
 ```
 
-将 `-cert-file` 和 `-key-file` 设置为同一路径，可以把证书和私钥写入同一个 PEM 文件：
+将 `--cert-file` 和 `--key-file` 设置为同一路径，可以把证书和私钥写入同一个 PEM 文件：
 
 ```console
-mkcert -cert-file ./certs/example-combined.pem -key-file ./certs/example-combined.pem example.test
+mkcert --cert-file ./certs/example-combined.pem --key-file ./certs/example-combined.pem example.test
 ```
 
 ### 生成客户端证书
 
 ```console
-mkcert -client -cert-file client.pem -key-file client-key.pem client.example.test
+mkcert --client --cert-file client.pem --key-file client-key.pem client.example.test
 ```
 
 生成的证书包含客户端身份验证扩展密钥用途。如果证书中包含域名、IP 地址或 URI，还会包含服务器身份验证用途。
@@ -111,7 +130,7 @@ mkcert -client -cert-file client.pem -key-file client-key.pem client.example.tes
 ### 生成 PKCS#12 文件
 
 ```console
-mkcert -pkcs12 -p12-file example.p12 example.test
+mkcert --pkcs12 --p12-file example.p12 example.test
 ```
 
 `.p12` 文件包含证书、私钥和本地 CA 证书，使用 PBES2、PBKDF2、AES-256-CBC 和 HMAC-SHA256，其兼容密码为 `changeit`。
@@ -129,30 +148,32 @@ openssl req -new -newkey ec \
   -subj "/CN=csr.example.test" \
   -addext "subjectAltName=DNS:csr.example.test,IP:127.0.0.1"
 
-mkcert -csr request.csr -cert-file request-cert.pem
+mkcert --csr request.csr --cert-file request-cert.pem
 ```
 
-`-csr` 会保留 CSR 中的公钥和请求扩展。该选项只能与 `-install` 和 `-cert-file` 组合使用。
+`--csr` 会保留 CSR 中的公钥和请求扩展。该选项只能与 `--cert-file` 组合使用；签署 CSR 前必须先创建并安装本地 CA。
 
 ### 选择 CA 目录
 
 显示当前使用的 CA 目录：
 
 ```console
-mkcert -CAROOT
+mkcert --caroot
 ```
 
 在 Linux 或 macOS 上使用独立 CA：
 
 ```console
-CAROOT="$HOME/.local/share/mkcert-project-a" mkcert -install
+CAROOT="$HOME/.local/share/mkcert-project-a" mkcert --install \
+  --install-cn "项目 A 本地 CA" \
+  --install-o "示例组织"
 ```
 
 在 Windows PowerShell 中使用独立 CA：
 
 ```powershell
 $env:CAROOT = "$HOME\mkcert-project-a"
-mkcert -install
+mkcert --install --install-cn "项目 A 本地 CA" --install-o "示例组织"
 ```
 
 该目录包含 `rootCA.pem` 和 `rootCA-key.pem`。可以将 CA 证书分发给需要信任它的设备，但 CA 私钥必须保密。
@@ -162,20 +183,22 @@ mkcert -install
 默认情况下，程序会自动检测支持的信任库。将 `TRUST_STORES` 设置为以逗号分隔的 `system`、`nss` 和 `java` 子集，可以限制要操作的信任库：
 
 ```console
-TRUST_STORES=system,nss mkcert -install
+TRUST_STORES=system,nss mkcert --install \
+  --install-cn "本地开发 CA" \
+  --install-o "示例组织"
 ```
 
 Windows PowerShell：
 
 ```powershell
 $env:TRUST_STORES = "system,nss"
-mkcert -install
+mkcert --install --install-cn "本地开发 CA" --install-o "示例组织"
 ```
 
 ### 从信任库中移除 CA
 
 ```console
-mkcert -uninstall
+mkcert --uninstall
 ```
 
 该命令会从已启用的信任库中移除本地 CA，但不会删除 `CAROOT` 中的 CA 文件。
@@ -183,18 +206,18 @@ mkcert -uninstall
 ### 显示帮助和版本
 
 ```console
-mkcert -help
-mkcert -version
+mkcert --help
+mkcert --version
 ```
 
-为了保持命令行兼容性，`-ecdsa` 选项仍然保留。该选项会显式选择 ECDSA P-384，而这已经是默认算法。
+`--ecdsa` 会显式选择 ECDSA P-384，而这已经是默认算法。
 
 ## 架构
 
 ```mermaid
 flowchart TD
     CLI["命令行和环境变量<br/>参数、CAROOT、TRUST_STORES"] --> Parser["命令行解析与校验"]
-    Parser --> CA["CA 生命周期<br/>加载或创建"]
+    Parser --> CA["CA 生命周期<br/>加载现有 CA，或在安装时创建"]
     CA --> Root["ECDSA P-384 根 CA<br/>rootCA.pem + rootCA-key.pem"]
 
     Parser --> Route{"签发模式"}

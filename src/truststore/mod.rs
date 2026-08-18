@@ -45,7 +45,7 @@ pub fn warn_if_untrusted(ca: &Ca) -> Result<()> {
         eprintln!("Note: the local CA is not installed in the Java trust store.");
     }
     if warning {
-        eprintln!("Run \"mkcert -install\" for certificates to be trusted automatically ⚠️");
+        eprintln!("Run \"mkcert --install\" for certificates to be trusted automatically ⚠️");
     }
     Ok(())
 }
@@ -84,7 +84,7 @@ pub fn install(ca: &Ca) -> Result<()> {
                 nss.browsers()
             );
             eprintln!(
-                "Install \"certutil\" with \"{}\" and re-run \"mkcert -install\" 👈",
+                "Install \"certutil\" with \"{}\" and re-run \"mkcert --install\" 👈",
                 nss.install_help()
             );
         }
@@ -120,7 +120,7 @@ pub fn uninstall(ca: &Ca) -> Result<()> {
                 nss.browsers()
             );
             eprintln!(
-                "You can install \"certutil\" with \"{}\" and re-run \"mkcert -uninstall\" 👈",
+                "You can install \"certutil\" with \"{}\" and re-run \"mkcert --uninstall\" 👈",
                 nss.install_help()
             );
             eprintln!();

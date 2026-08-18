@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 const SHORT_USAGE: &str = r#"Usage of mkcert:
 
-	$ mkcert -install
-	Install the local CA in the system trust store.
+	$ mkcert --install --install-cn "Local CA" --install-o "Example Org"
+	Create and install the local CA in the system trust store.
 
 	$ mkcert example.org
 	Generate "example.org.pem" and "example.org-key.pem".
@@ -18,31 +18,39 @@ const SHORT_USAGE: &str = r#"Usage of mkcert:
 	$ mkcert "*.example.it"
 	Generate "_wildcard.example.it.pem" and "_wildcard.example.it-key.pem".
 
-	$ mkcert -uninstall
+	$ mkcert --uninstall
 	Uninstall the local CA (but do not delete it).
 
 "#;
 
 const ADVANCED_USAGE: &str = r#"Advanced options:
 
-	-cert-file FILE, -key-file FILE, -p12-file FILE
+	--cert-file FILE, --key-file FILE, --p12-file FILE
 	    Customize the output paths.
 
-	-client
+	--client
 	    Generate a certificate for client authentication.
 
-	-ecdsa
+	--install-cn VALUE, --install-o VALUE, --install-ou VALUE
+	    Set the CN, O and OU of a newly created local CA. CN and O are
+	    required when the CA is first created; OU is optional.
+
+	--issue-cn VALUE, --issue-o VALUE, --issue-ou VALUE
+	    Set the CN, O and OU of a newly issued certificate. Omitted fields
+	    are not included in the certificate.
+
+	--ecdsa
 	    Generate a certificate with an ECDSA P-384 key (the default).
 
-	-pkcs12
+	--pkcs12
 	    Generate a ".p12" PKCS #12 file, also know as a ".pfx" file,
 	    containing the certificate, private key and local CA certificate.
 
-	-csr CSR
+	--csr CSR
 	    Generate a certificate based on the supplied CSR. Conflicts with
-	    all other flags and arguments except -install and -cert-file.
+	    all other flags and arguments except --cert-file.
 
-	-CAROOT
+	--caroot
 	    Print the CA certificate and key storage location.
 
 	$CAROOT (environment variable)
@@ -100,7 +108,7 @@ fn run() -> Result<()> {
 
     if options.caroot {
         if options.install || options.uninstall {
-            bail!("you can't set -[un]install and -CAROOT at the same time");
+            bail!("--caroot can't be combined with --install or --uninstall");
         }
         println!("{}", get_caroot()?.display());
         return Ok(());
@@ -115,7 +123,7 @@ fn run() -> Result<()> {
         };
         ca
     } else {
-        Ca::load_or_create(caroot)?
+        Ca::load_or_create(caroot, &options)?
     };
     if options.install {
         truststore::install(&ca)?;
@@ -136,7 +144,7 @@ fn run() -> Result<()> {
 
     if options.hosts.is_empty() {
         eprint!("{SHORT_USAGE}");
-        eprintln!("For more options, run \"mkcert -help\".");
+        eprintln!("For more options, run \"mkcert --help\".");
         return Ok(());
     }
 
@@ -147,13 +155,28 @@ fn run() -> Result<()> {
 
 fn validate_options(options: &Options) -> Result<()> {
     if options.install && options.uninstall {
-        bail!("you can't set -install and -uninstall at the same time");
+        bail!("you can't set --install and --uninstall at the same time");
+    }
+    if options.csr.is_some() && options.install {
+        bail!("can't combine --csr with --install; install the local CA first");
+    }
+    if !options.install
+        && (options.install_cn.is_some()
+            || options.install_o.is_some()
+            || options.install_ou.is_some())
+    {
+        bail!("can only use --install-cn, --install-o and --install-ou with --install");
     }
     if options.csr.is_some() && (options.pkcs12 || options.ecdsa || options.client) {
-        bail!("can only combine -csr with -install and -cert-file");
+        bail!("can only combine --csr with --cert-file");
+    }
+    if options.csr.is_some()
+        && (options.issue_cn.is_some() || options.issue_o.is_some() || options.issue_ou.is_some())
+    {
+        bail!("can't use --issue-cn, --issue-o or --issue-ou with --csr");
     }
     if options.csr.is_some() && !options.hosts.is_empty() {
-        bail!("can't specify extra arguments when using -csr");
+        bail!("can't specify extra arguments when using --csr");
     }
     Ok(())
 }
@@ -204,5 +227,5 @@ fn default_caroot_error() -> anyhow::Error {
 
 fn print_short_help() {
     eprint!("{SHORT_USAGE}");
-    eprintln!("For more options, run \"mkcert -help\".");
+    eprintln!("For more options, run \"mkcert --help\".");
 }

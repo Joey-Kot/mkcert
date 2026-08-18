@@ -88,10 +88,28 @@ pub struct Ca {
 }
 
 impl Ca {
-    pub fn load_or_create(root: PathBuf) -> Result<Self> {
+    pub fn load_or_create(root: PathBuf, options: &Options) -> Result<Self> {
         create_dir_all(&root, 0o755).context("failed to create the CAROOT")?;
         if !path_exists(root.join(ROOT_NAME)) {
-            Self::new_ca(&root)?;
+            if !options.install {
+                bail!(
+                    "the local CA does not exist; create it with --install, --install-cn and --install-o"
+                );
+            }
+            if options.csr.is_some()
+                || !options.hosts.is_empty()
+                || options.issue_cn.is_some()
+                || options.issue_o.is_some()
+                || options.issue_ou.is_some()
+            {
+                bail!(
+                    "can't issue a certificate while creating the local CA; finish --install first, then run a separate issuance command"
+                );
+            }
+            if options.install_cn.is_none() || options.install_o.is_none() {
+                bail!("--install-cn and --install-o are required when creating a new local CA");
+            }
+            Self::new_ca(&root, options)?;
         }
 
         Self::load(root)
@@ -170,12 +188,16 @@ impl Ca {
         format!("mkcert development CA {}", self.serial_decimal)
     }
 
-    fn new_ca(root: &Path) -> Result<()> {
+    fn new_ca(root: &Path, options: &Options) -> Result<()> {
         let mut rng = rand::rng();
         let key = SigningKey::generate_from_rng(&mut rng);
         let public_key = public_key_info_for_ecdsa(&key)?;
-        let subject = Name::from_str("CN=Individual,OU=Individual,O=Individual")
-            .context("failed to create CA subject")?;
+        let subject = distinguished_name(
+            options.install_cn.as_deref(),
+            options.install_o.as_deref(),
+            options.install_ou.as_deref(),
+        )
+        .context("failed to create CA subject")?;
         let skid = Sha1::digest(key.verifying_key().to_sec1_point(false).as_bytes()).to_vec();
 
         let extensions = vec![
@@ -281,16 +303,12 @@ pub fn generate_certificate(ca: &Ca, options: &Options, hosts: &[String]) -> Res
         }
     }
 
-    let subject = if options.pkcs12 {
-        Name::from_str(&format!(
-            "CN={},OU=Individual,O=Individual",
-            escape_dn_value(&hosts[0])
-        ))
-        .context("failed to create certificate subject")?
-    } else {
-        Name::from_str("OU=Individual,O=Individual")
-            .context("failed to create certificate subject")?
-    };
+    let subject = distinguished_name(
+        options.issue_cn.as_deref(),
+        options.issue_o.as_deref(),
+        options.issue_ou.as_deref(),
+    )
+    .context("failed to create certificate subject")?;
 
     let mut eku = Vec::new();
     if options.client {
@@ -310,7 +328,11 @@ pub fn generate_certificate(ca: &Ca, options: &Options, hosts: &[String]) -> Res
             &KeyUsage(KeyUsages::DigitalSignature | KeyUsages::KeyEncipherment),
         )?,
         make_extension(OID_EXTENDED_KEY_USAGE, false, &ExtendedKeyUsage(eku))?,
-        make_extension(OID_SUBJECT_ALT_NAME, false, &SubjectAltName(names))?,
+        make_extension(
+            OID_SUBJECT_ALT_NAME,
+            subject.is_empty(),
+            &SubjectAltName(names),
+        )?,
         authority_key_identifier_extension(&ca.subject_key_id)?,
     ];
     let profile = RawProfile {
@@ -695,6 +717,23 @@ fn escape_dn_value(value: &str) -> String {
         escaped.insert(escaped.len() - 1, '\\');
     }
     escaped
+}
+
+fn distinguished_name(cn: Option<&str>, o: Option<&str>, ou: Option<&str>) -> Result<Name> {
+    let mut attributes = Vec::with_capacity(3);
+    if let Some(value) = cn {
+        attributes.push(format!("CN={}", escape_dn_value(value)));
+    }
+    if let Some(value) = o {
+        attributes.push(format!("O={}", escape_dn_value(value)));
+    }
+    if let Some(value) = ou {
+        attributes.push(format!("OU={}", escape_dn_value(value)));
+    }
+    if attributes.is_empty() {
+        return Ok(Name::default());
+    }
+    Name::from_str(&attributes.join(",")).context("invalid distinguished name")
 }
 
 fn print_hosts(hosts: &[String]) {

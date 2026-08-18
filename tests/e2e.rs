@@ -29,10 +29,24 @@ fn command(root: &std::path::Path, cwd: &std::path::Path) -> Command {
     command
 }
 
+fn install_ca(root: &std::path::Path, cwd: &std::path::Path, common_name: &str) {
+    command(root, cwd)
+        .args([
+            "--install",
+            "--install-cn",
+            common_name,
+            "--install-o",
+            "mkcert tests",
+        ])
+        .assert()
+        .success();
+}
+
 #[test]
 fn generates_p384_certificate_signed_by_the_p384_local_ca() {
     let temp = tempdir().unwrap();
     let caroot = temp.path().join("ca");
+    install_ca(&caroot, temp.path(), "Test Root CA");
     command(&caroot, temp.path())
         .args(["example.test", "127.0.0.1", "user@example.test"])
         .assert()
@@ -48,7 +62,13 @@ fn generates_p384_certificate_signed_by_the_p384_local_ca() {
     let (_, ca) = X509Certificate::from_der(&ca_der).unwrap();
     cert.verify_signature(Some(ca.public_key())).unwrap();
 
+    assert_eq!(ca.subject().iter().count(), 2);
+    assert_eq!(ca.issuer(), ca.subject());
+    assert_eq!(cert.subject().iter().count(), 0);
+    assert_eq!(cert.issuer(), ca.subject());
+
     let san = cert.subject_alternative_name().unwrap().unwrap();
+    assert!(san.critical);
     assert!(
         san.value
             .general_names
@@ -103,14 +123,124 @@ fn generates_p384_certificate_signed_by_the_p384_local_ca() {
 }
 
 #[test]
+fn writes_configured_issuer_and_subject_names() {
+    let temp = tempdir().unwrap();
+    let caroot = temp.path().join("ca");
+    command(&caroot, temp.path())
+        .args([
+            "--install",
+            "--install-cn",
+            "Local, Root CA",
+            "--install-o",
+            "Example + Root",
+            "--install-ou",
+            "Development CA",
+        ])
+        .assert()
+        .success();
+    command(&caroot, temp.path())
+        .args([
+            "--issue-cn",
+            "service.example.test",
+            "--issue-o",
+            "Example Service",
+            "--issue-ou",
+            "Web Team",
+            "example.test",
+        ])
+        .assert()
+        .success();
+
+    let ca_der = pem::parse(fs::read(caroot.join("rootCA.pem")).unwrap())
+        .unwrap()
+        .contents()
+        .to_vec();
+    let (_, ca) = X509Certificate::from_der(&ca_der).unwrap();
+    let cert_der = pem::parse(fs::read(temp.path().join("example.test.pem")).unwrap())
+        .unwrap()
+        .contents()
+        .to_vec();
+    let (_, cert) = X509Certificate::from_der(&cert_der).unwrap();
+
+    assert_eq!(ca.subject().iter().count(), 3);
+    assert_eq!(
+        ca.subject()
+            .iter_common_name()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "Local, Root CA"
+    );
+    assert_eq!(
+        ca.subject()
+            .iter_organization()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "Example + Root"
+    );
+    assert_eq!(
+        ca.subject()
+            .iter_organizational_unit()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "Development CA"
+    );
+    assert_eq!(cert.issuer(), ca.subject());
+    assert_eq!(cert.subject().iter().count(), 3);
+    assert_eq!(
+        cert.subject()
+            .iter_common_name()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "service.example.test"
+    );
+    assert_eq!(
+        cert.subject()
+            .iter_organization()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "Example Service"
+    );
+    assert_eq!(
+        cert.subject()
+            .iter_organizational_unit()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "Web Team"
+    );
+    assert!(!cert.subject_alternative_name().unwrap().unwrap().critical);
+}
+
+#[test]
 fn generates_modern_pkcs12_with_ecdsa_key() {
     let temp = tempdir().unwrap();
     let caroot = temp.path().join("ca");
     command(&caroot, temp.path())
         .args([
-            "-ecdsa",
-            "-pkcs12",
-            "-p12-file",
+            "--install",
+            "--install-cn",
+            "PKCS12 Root",
+            "--install-o",
+            "PKCS12 Test",
+        ])
+        .assert()
+        .success();
+    command(&caroot, temp.path())
+        .args([
+            "--ecdsa",
+            "--pkcs12",
+            "--p12-file",
             "bundle.p12",
             "p12.example.test",
         ])
@@ -121,6 +251,23 @@ fn generates_modern_pkcs12_with_ecdsa_key() {
     let key_store = KeyStore::from_pkcs12(&bundle, "changeit", Pkcs12ImportPolicy::Strict).unwrap();
     let (_, key_chain) = key_store.private_key_chain().unwrap();
     assert_eq!(key_chain.certs().len(), 2);
+    let (_, leaf) = X509Certificate::from_der(key_chain.certs()[0].as_der()).unwrap();
+    let (_, root) = X509Certificate::from_der(key_chain.certs()[1].as_der()).unwrap();
+    assert_eq!(leaf.subject().iter().count(), 0);
+    assert_eq!(root.subject().iter().count(), 2);
+    assert_eq!(leaf.subject().iter_common_name().count(), 0);
+    assert_eq!(leaf.subject().iter_organization().count(), 0);
+    assert_eq!(leaf.subject().iter_organizational_unit().count(), 0);
+    assert_eq!(
+        root.subject()
+            .iter_organization()
+            .next()
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "PKCS12 Test"
+    );
+    assert_eq!(root.subject().iter_organizational_unit().count(), 0);
 
     const PBES2_OID: &[u8] = &[
         0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0d,
@@ -144,6 +291,7 @@ fn generates_modern_pkcs12_with_ecdsa_key() {
 fn generates_uri_only_certificate_with_safe_default_paths() {
     let temp = tempdir().unwrap();
     let caroot = temp.path().join("ca");
+    install_ca(&caroot, temp.path(), "URI Test Root CA");
     command(&caroot, temp.path())
         .arg("https://uri.example.test/path")
         .assert()
@@ -159,6 +307,8 @@ fn rejects_a_mismatched_ca_certificate_and_private_key() {
     let caroot_a = temp.path().join("ca-a");
     let caroot_b = temp.path().join("ca-b");
 
+    install_ca(&caroot_a, temp.path(), "Root CA A");
+    install_ca(&caroot_b, temp.path(), "Root CA B");
     command(&caroot_a, temp.path())
         .arg("a.example.test")
         .assert()
@@ -190,12 +340,98 @@ fn uninstall_does_not_create_a_new_ca() {
     let caroot = temp.path().join("missing-ca");
 
     command(&caroot, temp.path())
-        .arg("-uninstall")
+        .arg("--uninstall")
         .assert()
         .success()
         .stderr(predicates::str::contains("nothing to uninstall"));
 
     assert!(!caroot.exists());
+}
+
+#[test]
+fn new_ca_requires_identity_and_a_separate_install_step() {
+    let temp = tempdir().unwrap();
+    let missing_ca = temp.path().join("missing-ca");
+
+    command(&missing_ca, temp.path())
+        .arg("example.test")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "create it with --install, --install-cn and --install-o",
+        ));
+    command(&missing_ca, temp.path())
+        .arg("--install")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "--install-cn and --install-o are required",
+        ));
+    command(&missing_ca, temp.path())
+        .args(["--install", "--install-cn", "Incomplete Root"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "--install-cn and --install-o are required",
+        ));
+    command(&missing_ca, temp.path())
+        .args(["--install", "--install-o", "Incomplete Org"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "--install-cn and --install-o are required",
+        ));
+    command(&missing_ca, temp.path())
+        .args([
+            "--install",
+            "--install-cn",
+            "Combined Root",
+            "--install-o",
+            "Combined Org",
+            "example.test",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "can't issue a certificate while creating the local CA",
+        ));
+    command(&missing_ca, temp.path())
+        .args([
+            "--install",
+            "--install-cn",
+            "Combined Root",
+            "--install-o",
+            "Combined Org",
+            "--issue-cn",
+            "example.test",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "can't issue a certificate while creating the local CA",
+        ));
+    command(&missing_ca, temp.path())
+        .args([
+            "--install",
+            "--install-cn",
+            "Combined Root",
+            "--install-o",
+            "Combined Org",
+            "--csr",
+            "request.csr",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(
+            "can't combine --csr with --install",
+        ));
+    assert!(!missing_ca.join("rootCA.pem").exists());
+
+    install_ca(&missing_ca, temp.path(), "Complete Root");
+    command(&missing_ca, temp.path())
+        .arg("--install")
+        .assert()
+        .success();
 }
 
 #[test]
@@ -227,8 +463,9 @@ fn csr_subject_public_key_and_raw_extensions_are_preserved() {
     )
     .unwrap();
 
+    install_ca(&caroot, temp.path(), "CSR Test Root CA");
     command(&caroot, temp.path())
-        .args(["-csr", "request.csr", "-cert-file", "csr-cert.pem"])
+        .args(["--csr", "request.csr", "--cert-file", "csr-cert.pem"])
         .assert()
         .success();
 

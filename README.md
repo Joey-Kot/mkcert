@@ -2,7 +2,7 @@
 
 # mkcert
 
-`mkcert` is a zero-configuration command-line tool for creating a local certificate authority (CA) and locally trusted development certificates. This Rust rewrite uses ECDSA P-384 for both the root CA and certificates issued by default.
+`mkcert` is a command-line tool for creating a local certificate authority (CA) and locally trusted development certificates. This Rust rewrite uses ECDSA P-384 for both the root CA and certificates issued by default.
 
 Forked and modified from [FiloSottile/mkcert](https://github.com/FiloSottile/mkcert).
 
@@ -48,23 +48,30 @@ Each archive contains the executable, `README.md`, `README_ZH.md`, `LICENSE`, `N
 
 ## How to use
 
-All options must appear before certificate names. Run `mkcert -help` for the complete command-line help.
+All options must appear before certificate names. Run `mkcert --help` for the complete command-line help.
 
 ### Install the local CA
 
-Create the local CA when it does not already exist and install it into the detected trust stores:
+Create the local CA and install it into the detected trust stores. `--install-cn` and `--install-o` are required when the CA is first created; `--install-ou` is optional:
 
 ```console
-mkcert -install
+mkcert --install \
+  --install-cn "Local Development CA" \
+  --install-o "Example Organization" \
+  --install-ou "Development"
 ```
 
-You may install the CA and issue a certificate in one command:
+The CN and O are written to the CA certificate. An omitted `--install-ou` field is not included. These options only affect creation of a new CA in `CAROOT`; after the CA exists, subsequent commands do not need them.
+
+When creating a new CA, certificate issuance must be a separate step. After the CA has been created and installed, run another command to issue a certificate:
 
 ```console
-mkcert -install localhost 127.0.0.1 ::1
+mkcert localhost 127.0.0.1 ::1
 ```
 
 ### Generate a certificate
+
+The active `CAROOT` must already contain a CA created with `mkcert --install`.
 
 Generate a certificate for one DNS name:
 
@@ -73,6 +80,18 @@ mkcert example.test
 ```
 
 This creates `example.test.pem` and `example.test-key.pem` in the current directory.
+
+Set the CN, O, and OU of the issued certificate:
+
+```console
+mkcert \
+  --issue-cn "service.example.test" \
+  --issue-o "Example Organization" \
+  --issue-ou "Web Team" \
+  example.test
+```
+
+Each field is optional. An omitted `--issue-cn`, `--issue-o`, or `--issue-ou` field is not included in the issued certificate. The host arguments are still written to the Subject Alternative Name extension.
 
 Generate one certificate containing multiple DNS names, wildcards, IPv4 addresses, and IPv6 addresses:
 
@@ -91,19 +110,19 @@ Internationalized domain names are converted to their ASCII representation autom
 ### Select output paths
 
 ```console
-mkcert -cert-file ./certs/example.pem -key-file ./certs/example-key.pem example.test
+mkcert --cert-file ./certs/example.pem --key-file ./certs/example-key.pem example.test
 ```
 
-Set the same path for `-cert-file` and `-key-file` to write the certificate and private key into one PEM file:
+Set the same path for `--cert-file` and `--key-file` to write the certificate and private key into one PEM file:
 
 ```console
-mkcert -cert-file ./certs/example-combined.pem -key-file ./certs/example-combined.pem example.test
+mkcert --cert-file ./certs/example-combined.pem --key-file ./certs/example-combined.pem example.test
 ```
 
 ### Generate a client certificate
 
 ```console
-mkcert -client -cert-file client.pem -key-file client-key.pem client.example.test
+mkcert --client --cert-file client.pem --key-file client-key.pem client.example.test
 ```
 
 The generated certificate includes the client authentication extended key usage. If DNS, IP, or URI names are present, it also includes server authentication.
@@ -111,7 +130,7 @@ The generated certificate includes the client authentication extended key usage.
 ### Generate a PKCS#12 bundle
 
 ```console
-mkcert -pkcs12 -p12-file example.p12 example.test
+mkcert --pkcs12 --p12-file example.p12 example.test
 ```
 
 The `.p12` file contains the certificate, private key, and local CA certificate. It uses PBES2, PBKDF2, AES-256-CBC, and HMAC-SHA256; its compatibility password is `changeit`.
@@ -129,30 +148,32 @@ openssl req -new -newkey ec \
   -subj "/CN=csr.example.test" \
   -addext "subjectAltName=DNS:csr.example.test,IP:127.0.0.1"
 
-mkcert -csr request.csr -cert-file request-cert.pem
+mkcert --csr request.csr --cert-file request-cert.pem
 ```
 
-`-csr` preserves the CSR public key and requested extensions. It can only be combined with `-install` and `-cert-file`.
+`--csr` preserves the CSR public key and requested extensions. It can only be combined with `--cert-file`; create and install the local CA before signing a CSR.
 
 ### Choose the CA directory
 
 Print the active CA directory:
 
 ```console
-mkcert -CAROOT
+mkcert --caroot
 ```
 
 Use a separate CA on Linux or macOS:
 
 ```console
-CAROOT="$HOME/.local/share/mkcert-project-a" mkcert -install
+CAROOT="$HOME/.local/share/mkcert-project-a" mkcert --install \
+  --install-cn "Project A Local CA" \
+  --install-o "Example Organization"
 ```
 
 Use a separate CA in Windows PowerShell:
 
 ```powershell
 $env:CAROOT = "$HOME\mkcert-project-a"
-mkcert -install
+mkcert --install --install-cn "Project A Local CA" --install-o "Example Organization"
 ```
 
 The directory contains `rootCA.pem` and `rootCA-key.pem`. The CA certificate may be distributed to devices that need to trust it; the CA private key must remain secret.
@@ -162,20 +183,22 @@ The directory contains `rootCA.pem` and `rootCA-key.pem`. The CA certificate may
 By default, supported trust stores are detected automatically. Set `TRUST_STORES` to a comma-separated subset of `system`, `nss`, and `java`:
 
 ```console
-TRUST_STORES=system,nss mkcert -install
+TRUST_STORES=system,nss mkcert --install \
+  --install-cn "Local Development CA" \
+  --install-o "Example Organization"
 ```
 
 Windows PowerShell:
 
 ```powershell
 $env:TRUST_STORES = "system,nss"
-mkcert -install
+mkcert --install --install-cn "Local Development CA" --install-o "Example Organization"
 ```
 
 ### Remove the CA from trust stores
 
 ```console
-mkcert -uninstall
+mkcert --uninstall
 ```
 
 This removes the local CA from enabled trust stores but does not delete the CA files from `CAROOT`.
@@ -183,18 +206,18 @@ This removes the local CA from enabled trust stores but does not delete the CA f
 ### Show help and version
 
 ```console
-mkcert -help
-mkcert -version
+mkcert --help
+mkcert --version
 ```
 
-`-ecdsa` remains available for command-line compatibility and explicitly selects ECDSA P-384, which is already the default.
+`--ecdsa` explicitly selects ECDSA P-384, which is already the default.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
     CLI["Command line and environment<br/>arguments, CAROOT, TRUST_STORES"] --> Parser["CLI parser and validation"]
-    Parser --> CA["CA lifecycle<br/>load or create"]
+    Parser --> CA["CA lifecycle<br/>load existing or create during installation"]
     CA --> Root["ECDSA P-384 root CA<br/>rootCA.pem + rootCA-key.pem"]
 
     Parser --> Route{"Issuance mode"}

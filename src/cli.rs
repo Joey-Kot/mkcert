@@ -4,6 +4,12 @@ use anyhow::{Result, bail};
 pub struct Options {
     pub install: bool,
     pub uninstall: bool,
+    pub install_cn: Option<String>,
+    pub install_o: Option<String>,
+    pub install_ou: Option<String>,
+    pub issue_cn: Option<String>,
+    pub issue_o: Option<String>,
+    pub issue_ou: Option<String>,
     pub pkcs12: bool,
     pub ecdsa: bool,
     pub client: bool,
@@ -18,7 +24,7 @@ pub struct Options {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseOutcome {
-    Run(Options),
+    Run(Box<Options>),
     ShortHelp,
     FullHelp,
 }
@@ -67,7 +73,7 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
                     None => {
                         i += 1;
                         if i >= args.len() {
-                            bail!("flag needs an argument: -{name}");
+                            bail!("flag needs an argument: --{name}");
                         }
                         args[i].clone()
                     }
@@ -79,10 +85,16 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
         match name {
             "install" => bool_flag!(install),
             "uninstall" => bool_flag!(uninstall),
+            "install-cn" => string_flag!(install_cn),
+            "install-o" => string_flag!(install_o),
+            "install-ou" => string_flag!(install_ou),
+            "issue-cn" => string_flag!(issue_cn),
+            "issue-o" => string_flag!(issue_o),
+            "issue-ou" => string_flag!(issue_ou),
             "pkcs12" => bool_flag!(pkcs12),
             "ecdsa" => bool_flag!(ecdsa),
             "client" => bool_flag!(client),
-            "CAROOT" => bool_flag!(caroot),
+            "caroot" | "CAROOT" => bool_flag!(caroot),
             "version" => bool_flag!(version),
             "csr" => string_flag!(csr),
             "cert-file" => string_flag!(cert_file),
@@ -98,12 +110,12 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
                 }
             }
             "h" => return Ok(ParseOutcome::ShortHelp),
-            _ => bail!("flag provided but not defined: -{name}"),
+            _ => bail!("flag provided but not defined: --{name}"),
         }
         i += 1;
     }
 
-    Ok(ParseOutcome::Run(options))
+    Ok(ParseOutcome::Run(Box::new(options)))
 }
 
 fn parse_bool(value: &str) -> Result<bool> {
@@ -144,29 +156,65 @@ mod tests {
 
     #[test]
     fn accepts_double_dash_flags() {
-        let ParseOutcome::Run(options) = parse(&strings(&["--pkcs12", "localhost"])).unwrap()
-        else {
+        let ParseOutcome::Run(options) = parse(&strings(&[
+            "--install",
+            "--install-cn",
+            "Local Root CA",
+            "--install-o=Example Org",
+            "--install-ou",
+            "Development",
+            "--issue-cn",
+            "example.test",
+            "--issue-o=Example Service",
+            "--issue-ou",
+            "Web",
+            "--pkcs12",
+            "localhost",
+        ]))
+        .unwrap() else {
             panic!("expected run outcome");
         };
+        assert!(options.install);
+        assert_eq!(options.install_cn.as_deref(), Some("Local Root CA"));
+        assert_eq!(options.install_o.as_deref(), Some("Example Org"));
+        assert_eq!(options.install_ou.as_deref(), Some("Development"));
+        assert_eq!(options.issue_cn.as_deref(), Some("example.test"));
+        assert_eq!(options.issue_o.as_deref(), Some("Example Service"));
+        assert_eq!(options.issue_ou.as_deref(), Some("Web"));
         assert!(options.pkcs12);
         assert_eq!(options.hosts, strings(&["localhost"]));
     }
 
     #[test]
-    fn empty_string_flags_keep_the_go_defaults() {
-        let ParseOutcome::Run(options) =
-            parse(&strings(&["-csr=", "-cert-file=", "localhost"])).unwrap()
-        else {
+    fn accepts_canonical_caroot_flag() {
+        let ParseOutcome::Run(options) = parse(&strings(&["--caroot"])).unwrap() else {
+            panic!("expected run outcome");
+        };
+        assert!(options.caroot);
+    }
+
+    #[test]
+    fn empty_string_flags_are_unset() {
+        let ParseOutcome::Run(options) = parse(&strings(&[
+            "--csr=",
+            "--cert-file=",
+            "--install-cn=",
+            "--issue-ou=",
+            "localhost",
+        ]))
+        .unwrap() else {
             panic!("expected run outcome");
         };
         assert!(options.csr.is_none());
         assert!(options.cert_file.is_none());
+        assert!(options.install_cn.is_none());
+        assert!(options.issue_ou.is_none());
         assert_eq!(options.hosts, strings(&["localhost"]));
     }
 
     #[test]
     fn help_can_be_explicitly_disabled() {
-        let ParseOutcome::Run(options) = parse(&strings(&["-help=false", "localhost"])).unwrap()
+        let ParseOutcome::Run(options) = parse(&strings(&["--help=false", "localhost"])).unwrap()
         else {
             panic!("expected run outcome");
         };
