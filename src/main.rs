@@ -31,6 +31,10 @@ const ADVANCED_USAGE: &str = r#"Advanced options:
 	--client
 	    Generate a certificate for client authentication.
 
+	--life-cycle SECONDS
+	    Set the issued certificate validity in seconds. The value must be
+	    between 1 and 946080000 (30 years). The local CA is unaffected.
+
 	--install-cn VALUE, --install-o VALUE, --install-ou VALUE
 	    Set the CN, O and OU of a newly created local CA. CN and O are
 	    required when the CA is first created; OU is optional.
@@ -48,7 +52,7 @@ const ADVANCED_USAGE: &str = r#"Advanced options:
 
 	--csr CSR
 	    Generate a certificate based on the supplied CSR. Conflicts with
-	    all other flags and arguments except --cert-file.
+	    all other flags and arguments except --cert-file and --life-cycle.
 
 	--caroot
 	    Print the CA certificate and key storage location.
@@ -168,7 +172,7 @@ fn validate_options(options: &Options) -> Result<()> {
         bail!("can only use --install-cn, --install-o and --install-ou with --install");
     }
     if options.csr.is_some() && (options.pkcs12 || options.ecdsa || options.client) {
-        bail!("can only combine --csr with --cert-file");
+        bail!("can only combine --csr with --cert-file and --life-cycle");
     }
     if options.csr.is_some()
         && (options.issue_cn.is_some() || options.issue_o.is_some() || options.issue_ou.is_some())
@@ -177,6 +181,12 @@ fn validate_options(options: &Options) -> Result<()> {
     }
     if options.csr.is_some() && !options.hosts.is_empty() {
         bail!("can't specify extra arguments when using --csr");
+    }
+    if options.life_cycle.is_some() && options.csr.is_none() && options.hosts.is_empty() {
+        bail!("can only use --life-cycle when issuing a certificate");
+    }
+    if options.life_cycle.is_some() && options.uninstall {
+        bail!("can't combine --life-cycle with --uninstall");
     }
     Ok(())
 }

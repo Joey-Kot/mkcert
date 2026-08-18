@@ -1,5 +1,7 @@
 use anyhow::{Result, bail};
 
+pub const MAX_LIFE_CYCLE_SECONDS: i64 = 30 * 365 * 24 * 60 * 60;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
     pub install: bool,
@@ -13,6 +15,7 @@ pub struct Options {
     pub pkcs12: bool,
     pub ecdsa: bool,
     pub client: bool,
+    pub life_cycle: Option<i64>,
     pub caroot: bool,
     pub csr: Option<String>,
     pub cert_file: Option<String>,
@@ -94,6 +97,32 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
             "pkcs12" => bool_flag!(pkcs12),
             "ecdsa" => bool_flag!(ecdsa),
             "client" => bool_flag!(client),
+            "life-cycle" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => {
+                        i += 1;
+                        if i >= args.len() {
+                            bail!("flag needs an argument: --{name}");
+                        }
+                        &args[i]
+                    }
+                };
+                let Ok(seconds) = value.parse::<i64>() else {
+                    bail!(
+                        "invalid value {value:?} for --life-cycle: expected an integer number of seconds"
+                    );
+                };
+                if seconds <= 0 {
+                    bail!("--life-cycle must be greater than zero seconds");
+                }
+                if seconds > MAX_LIFE_CYCLE_SECONDS {
+                    bail!(
+                        "--life-cycle must be less than or equal to {MAX_LIFE_CYCLE_SECONDS} seconds (30 years)"
+                    );
+                }
+                options.life_cycle = Some(seconds);
+            }
             "caroot" | "CAROOT" => bool_flag!(caroot),
             "version" => bool_flag!(version),
             "csr" => string_flag!(csr),
@@ -219,5 +248,28 @@ mod tests {
             panic!("expected run outcome");
         };
         assert_eq!(options.hosts, strings(&["localhost"]));
+    }
+
+    #[test]
+    fn accepts_life_cycle_in_seconds() {
+        let ParseOutcome::Run(options) =
+            parse(&strings(&["--life-cycle=3600", "example.test"])).unwrap()
+        else {
+            panic!("expected run outcome");
+        };
+        assert_eq!(options.life_cycle, Some(3600));
+        assert_eq!(options.hosts, strings(&["example.test"]));
+    }
+
+    #[test]
+    fn rejects_invalid_life_cycle_values() {
+        for value in [
+            "0".to_owned(),
+            "-1".to_owned(),
+            "not-a-number".to_owned(),
+            (MAX_LIFE_CYCLE_SECONDS + 1).to_string(),
+        ] {
+            assert!(parse(&["--life-cycle".to_owned(), value, "example.test".to_owned()]).is_err());
+        }
     }
 }

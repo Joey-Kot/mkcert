@@ -81,6 +81,14 @@ mkcert example.test
 
 This creates `example.test.pem` and `example.test-key.pem` in the current directory.
 
+Set the issued certificate validity in seconds:
+
+```console
+mkcert --life-cycle 86400 example.test
+```
+
+`--life-cycle` accepts a positive integer up to `946080000` seconds (30 years). If it is omitted, issued certificates remain valid for 30 years. This option never changes the 30-year validity of the local root CA.
+
 Set the CN, O, and OU of the issued certificate:
 
 ```console
@@ -151,7 +159,7 @@ openssl req -new -newkey ec \
 mkcert --csr request.csr --cert-file request-cert.pem
 ```
 
-`--csr` preserves the CSR public key and requested extensions. It can only be combined with `--cert-file`; create and install the local CA before signing a CSR.
+`--csr` preserves the CSR public key and requested extensions. It can only be combined with `--cert-file` and `--life-cycle`; create and install the local CA before signing a CSR.
 
 ### Choose the CA directory
 

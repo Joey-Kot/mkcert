@@ -81,6 +81,14 @@ mkcert example.test
 
 该命令会在当前目录中生成 `example.test.pem` 和 `example.test-key.pem`。
 
+可以按秒指定所签发证书的有效期：
+
+```console
+mkcert --life-cycle 86400 example.test
+```
+
+`--life-cycle` 接受大于零且不超过 `946080000` 的整数（最长 30 年）。未指定时，所签发证书的有效期仍为 30 年。该参数不会改变本地根 CA 固定的 30 年有效期。
+
 可以指定所签发证书的 CN、O 和 OU：
 
 ```console
@@ -151,7 +159,7 @@ openssl req -new -newkey ec \
 mkcert --csr request.csr --cert-file request-cert.pem
 ```
 
-`--csr` 会保留 CSR 中的公钥和请求扩展。该选项只能与 `--cert-file` 组合使用；签署 CSR 前必须先创建并安装本地 CA。
+`--csr` 会保留 CSR 中的公钥和请求扩展。该选项只能与 `--cert-file` 和 `--life-cycle` 组合使用；签署 CSR 前必须先创建并安装本地 CA。
 
 ### 选择 CA 目录
 

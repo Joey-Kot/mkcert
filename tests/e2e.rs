@@ -123,6 +123,52 @@ fn generates_p384_certificate_signed_by_the_p384_local_ca() {
 }
 
 #[test]
+fn life_cycle_only_changes_the_requested_issued_certificate() {
+    const ONE_HOUR_SECONDS: i64 = 60 * 60;
+    const THIRTY_COMMON_YEARS_SECONDS: i64 = 30 * 365 * 24 * 60 * 60;
+    const THIRTY_LEAP_YEARS_SECONDS: i64 = 30 * 366 * 24 * 60 * 60;
+
+    let temp = tempdir().unwrap();
+    let caroot = temp.path().join("ca");
+    install_ca(&caroot, temp.path(), "Lifetime Test Root CA");
+
+    command(&caroot, temp.path())
+        .args(["--life-cycle", "3600", "short.example.test"])
+        .assert()
+        .success();
+    command(&caroot, temp.path())
+        .arg("default.example.test")
+        .assert()
+        .success();
+
+    let short_der = pem::parse(fs::read(temp.path().join("short.example.test.pem")).unwrap())
+        .unwrap()
+        .contents()
+        .to_vec();
+    let (_, short) = X509Certificate::from_der(&short_der).unwrap();
+    let default_der = pem::parse(fs::read(temp.path().join("default.example.test.pem")).unwrap())
+        .unwrap()
+        .contents()
+        .to_vec();
+    let (_, default) = X509Certificate::from_der(&default_der).unwrap();
+    let root_der = pem::parse(fs::read(caroot.join("rootCA.pem")).unwrap())
+        .unwrap()
+        .contents()
+        .to_vec();
+    let (_, root) = X509Certificate::from_der(&root_der).unwrap();
+
+    let short_lifetime =
+        short.validity().not_after.timestamp() - short.validity().not_before.timestamp();
+    assert_eq!(short_lifetime, ONE_HOUR_SECONDS);
+
+    for cert in [&default, &root] {
+        let lifetime =
+            cert.validity().not_after.timestamp() - cert.validity().not_before.timestamp();
+        assert!((THIRTY_COMMON_YEARS_SECONDS..=THIRTY_LEAP_YEARS_SECONDS).contains(&lifetime));
+    }
+}
+
+#[test]
 fn writes_configured_issuer_and_subject_names() {
     let temp = tempdir().unwrap();
     let caroot = temp.path().join("ca");
@@ -465,7 +511,14 @@ fn csr_subject_public_key_and_raw_extensions_are_preserved() {
 
     install_ca(&caroot, temp.path(), "CSR Test Root CA");
     command(&caroot, temp.path())
-        .args(["--csr", "request.csr", "--cert-file", "csr-cert.pem"])
+        .args([
+            "--csr",
+            "request.csr",
+            "--cert-file",
+            "csr-cert.pem",
+            "--life-cycle",
+            "7200",
+        ])
         .assert()
         .success();
 
@@ -487,5 +540,9 @@ fn csr_subject_public_key_and_raw_extensions_are_preserved() {
     assert_eq!(
         cert.public_key().subject_public_key.data.as_ref(),
         key.verifying_key().to_sec1_point(false).as_bytes()
+    );
+    assert_eq!(
+        cert.validity().not_after.timestamp() - cert.validity().not_before.timestamp(),
+        7200
     );
 }

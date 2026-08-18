@@ -225,7 +225,7 @@ impl Ca {
             issuer: subject,
             extensions,
         };
-        let (validity, _) = certificate_validity()?;
+        let (validity, _) = certificate_validity(None)?;
         let builder =
             CertificateBuilder::new(profile, random_serial_number()?, validity, public_key)
                 .context("failed to create CA certificate")?;
@@ -340,7 +340,7 @@ pub fn generate_certificate(ca: &Ca, options: &Options, hosts: &[String]) -> Res
         issuer: ca.cert.tbs_certificate().subject().clone(),
         extensions,
     };
-    let (validity, expiration) = certificate_validity()?;
+    let (validity, expiration) = certificate_validity(options.life_cycle)?;
     let builder = CertificateBuilder::new(
         profile,
         random_serial_number()?,
@@ -499,7 +499,7 @@ pub fn generate_from_csr(ca: &Ca, options: &Options, csr_path: &Path) -> Result<
         issuer: ca.cert.tbs_certificate().subject().clone(),
         extensions,
     };
-    let (validity, expiration) = certificate_validity()?;
+    let (validity, expiration) = certificate_validity(options.life_cycle)?;
     let builder = CertificateBuilder::new(
         profile,
         random_serial_number()?,
@@ -643,9 +643,14 @@ fn random_serial_number() -> Result<SerialNumber> {
     }
 }
 
-fn certificate_validity() -> Result<(Validity, OffsetDateTime)> {
+fn certificate_validity(life_cycle_seconds: Option<i64>) -> Result<(Validity, OffsetDateTime)> {
     let now = OffsetDateTime::now_utc().replace_nanosecond(0)?;
-    let expiration = add_years(now, 30)?;
+    let expiration = match life_cycle_seconds {
+        Some(seconds) => now
+            .checked_add(Duration::seconds(seconds))
+            .ok_or_else(|| anyhow!("certificate expiration is out of range"))?,
+        None => add_years(now, 30)?,
+    };
     Ok((
         Validity::new(to_x509_time(now)?, to_x509_time(expiration)?),
         expiration,
