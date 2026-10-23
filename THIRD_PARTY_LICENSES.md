@@ -38,7 +38,7 @@ BSD-3-Clause license is preserved in
 | [cbc](https://crates.io/crates/cbc/0.2.1) | 0.2.1 | MIT OR Apache-2.0 | [63af4bea227c94d0](THIRD_PARTY_LICENSES/63af4bea227c94d0.txt)<br>[a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt) |
 | [cc](https://crates.io/crates/cc/1.4.2) | 1.4.2 | MIT OR Apache-2.0 | [378f5840b258e277](THIRD_PARTY_LICENSES/378f5840b258e277.txt)<br>[a60eea8175145316](THIRD_PARTY_LICENSES/a60eea8175145316.txt) |
 | [cfg-if](https://crates.io/crates/cfg-if/1.0.4) | 1.0.4 | MIT OR Apache-2.0 | [378f5840b258e277](THIRD_PARTY_LICENSES/378f5840b258e277.txt)<br>[a60eea8175145316](THIRD_PARTY_LICENSES/a60eea8175145316.txt) |
-| [chacha20](https://crates.io/crates/chacha20/0.10.1) | 0.10.1 | MIT OR Apache-2.0 | [a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt)<br>[b8c6939380a400f5](THIRD_PARTY_LICENSES/b8c6939380a400f5.txt) |
+| [chacha20](https://crates.io/crates/chacha20/0.10.2) | 0.10.2 | MIT OR Apache-2.0 | [a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt)<br>[b8c6939380a400f5](THIRD_PARTY_LICENSES/b8c6939380a400f5.txt) |
 | [cipher](https://crates.io/crates/cipher/0.5.2) | 0.5.2 | MIT OR Apache-2.0 | [950d712c518a02fc](THIRD_PARTY_LICENSES/950d712c518a02fc.txt)<br>[a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt) |
 | [cmov](https://crates.io/crates/cmov/0.5.4) | 0.5.4 | Apache-2.0 OR MIT | [70c9d40f1f9545c3](THIRD_PARTY_LICENSES/70c9d40f1f9545c3.txt)<br>[cfc7749b96f63bd3](THIRD_PARTY_LICENSES/cfc7749b96f63bd3.txt) |
 | [cms](https://crates.io/crates/cms/0.3.0-pre.1) | 0.3.0-pre.1 | Apache-2.0 OR MIT | [a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt)<br>[ae9baa7beea91027](THIRD_PARTY_LICENSES/ae9baa7beea91027.txt) |
@@ -181,7 +181,7 @@ BSD-3-Clause license is preserved in
 | [windows-targets](https://crates.io/crates/windows-targets/0.52.6) | 0.52.6 | MIT OR Apache-2.0 | [c16f8dcf1a368b83](THIRD_PARTY_LICENSES/c16f8dcf1a368b83.txt)<br>[c2cfccb812fe4821](THIRD_PARTY_LICENSES/c2cfccb812fe4821.txt) |
 | [windows_aarch64_msvc](https://crates.io/crates/windows_aarch64_msvc/0.52.6) | 0.52.6 | MIT OR Apache-2.0 | [c16f8dcf1a368b83](THIRD_PARTY_LICENSES/c16f8dcf1a368b83.txt)<br>[c2cfccb812fe4821](THIRD_PARTY_LICENSES/c2cfccb812fe4821.txt) |
 | [windows_x86_64_msvc](https://crates.io/crates/windows_x86_64_msvc/0.52.6) | 0.52.6 | MIT OR Apache-2.0 | [c16f8dcf1a368b83](THIRD_PARTY_LICENSES/c16f8dcf1a368b83.txt)<br>[c2cfccb812fe4821](THIRD_PARTY_LICENSES/c2cfccb812fe4821.txt) |
-| [wnaf](https://crates.io/crates/wnaf/0.14.0) | 0.14.0 | Apache-2.0 OR MIT | [a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt)<br>[c1c9d5ca65122bab](THIRD_PARTY_LICENSES/c1c9d5ca65122bab.txt) |
+| [wnaf](https://crates.io/crates/wnaf/0.14.1) | 0.14.1 | Apache-2.0 OR MIT | [a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt)<br>[c1c9d5ca65122bab](THIRD_PARTY_LICENSES/c1c9d5ca65122bab.txt) |
 | [writeable](https://crates.io/crates/writeable/0.6.3) | 0.6.3 | Unicode-3.0 | [f367c1b8e1aa2624](THIRD_PARTY_LICENSES/f367c1b8e1aa2624.txt) |
 | [x509-cert](https://crates.io/crates/x509-cert/0.3.0) | 0.3.0 | Apache-2.0 OR MIT | [4148e7b027fba018](THIRD_PARTY_LICENSES/4148e7b027fba018.txt)<br>[a9040321c3712d8f](THIRD_PARTY_LICENSES/a9040321c3712d8f.txt) |
 | [x509-parser](https://crates.io/crates/x509-parser/0.18.1) | 0.18.1 | MIT OR Apache-2.0 | [a5c61b93b6ee1d10](THIRD_PARTY_LICENSES/a5c61b93b6ee1d10.txt)<br>[a60eea8175145316](THIRD_PARTY_LICENSES/a60eea8175145316.txt) |

@@ -260,7 +260,7 @@ Prebuilt packages do not require a Rust installation. Supported release targets 
 
 - Java trust-store integration requires `JAVA_HOME`, a usable `keytool`, and a discoverable `cacerts` file.
 
-- Building from source requires Rust 1.97, Cargo, Git, and the native linker/toolchain for the target platform.
+- Building from source requires Rust 1.99.1, Cargo, Git, and the native linker/toolchain for the target platform.
 
 `mkcert` is intended for local development only. It does not issue publicly trusted certificates and should not be used as a production CA.
 
@@ -269,14 +269,14 @@ Prebuilt packages do not require a Rust installation. Supported release targets 
 ```console
 git clone https://github.com/Joey-Kot/mkcert.git
 cd mkcert
-rustup toolchain install 1.97.0
-cargo +1.97.0 build --release --locked
-cargo +1.97.0 test --all-targets --locked
+rustup toolchain install 1.99.1
+cargo +1.99.1 build --release --locked
+cargo +1.99.1 test --all-targets --locked
 ```
 
 The executable is written to `target/release/mkcert` on Linux and macOS, or `target\release\mkcert.exe` on Windows.
 
-The release workflow uses Rust 1.97.0 and builds these targets:
+The project toolchain is pinned to Rust 1.99.1. The release workflow uses the same version and builds these targets:
 
 | Platform | Architecture | Rust target |
 | --- | --- | --- |

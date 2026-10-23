@@ -260,7 +260,7 @@ flowchart TD
 
 - Java 信任库集成需要设置 `JAVA_HOME`，并提供可用的 `keytool` 和能够检测到的 `cacerts` 文件。
 
-- 从源码构建需要 Rust 1.97、Cargo、Git，以及目标平台对应的本地链接器或工具链。
+- 从源码构建需要 Rust 1.99.1、Cargo、Git，以及目标平台对应的本地链接器或工具链。
 
 `mkcert` 仅用于本地开发。它不会签发受公共信任的证书，不应作为生产环境 CA 使用。
 
@@ -269,14 +269,14 @@ flowchart TD
 ```console
 git clone https://github.com/Joey-Kot/mkcert.git
 cd mkcert
-rustup toolchain install 1.97.0
-cargo +1.97.0 build --release --locked
-cargo +1.97.0 test --all-targets --locked
+rustup toolchain install 1.99.1
+cargo +1.99.1 build --release --locked
+cargo +1.99.1 test --all-targets --locked
 ```
 
 Linux 和 macOS 的可执行文件位于 `target/release/mkcert`，Windows 的可执行文件位于 `target\release\mkcert.exe`。
 
-Release 工作流固定使用 Rust 1.97.0，并构建以下目标：
+项目工具链固定为 Rust 1.99.1。Release 工作流使用同一版本，并构建以下目标：
 
 | 平台 | 架构 | Rust 目标 |
 | --- | --- | --- |
