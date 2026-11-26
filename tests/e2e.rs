@@ -43,6 +43,32 @@ fn install_ca(root: &std::path::Path, cwd: &std::path::Path, common_name: &str) 
 }
 
 #[test]
+fn completion_works_without_a_ca() {
+    let temp = tempdir().unwrap();
+    let caroot = temp.path().join("ca");
+    for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
+        command(&caroot, temp.path())
+            .args(["--completion", shell])
+            .assert()
+            .success()
+            .stdout(predicates::str::contains("--_complete"));
+    }
+    command(&caroot, temp.path())
+        .args(["--_complete", "words"])
+        .write_stdin("mkcert\0--ecdsa=f\0")
+        .assert()
+        .success()
+        .stdout("--ecdsa=false\n");
+    command(&caroot, temp.path())
+        .args(["--_complete", "words"])
+        .write_stdin("mkcert\0localhost\0--cert-f\0")
+        .assert()
+        .success()
+        .stdout("");
+    assert!(!caroot.exists());
+}
+
+#[test]
 fn generates_p384_certificate_signed_by_the_p384_local_ca() {
     let temp = tempdir().unwrap();
     let caroot = temp.path().join("ca");
@@ -133,7 +159,7 @@ fn life_cycle_only_changes_the_requested_issued_certificate() {
     install_ca(&caroot, temp.path(), "Lifetime Test Root CA");
 
     command(&caroot, temp.path())
-        .args(["--life-cycle", "3600", "short.example.test"])
+        .args(["--life-cycle=3600", "short.example.test"])
         .assert()
         .success();
     command(&caroot, temp.path())
@@ -177,8 +203,7 @@ fn writes_configured_issuer_and_subject_names() {
             "--install",
             "--install-cn",
             "Local, Root CA",
-            "--install-o",
-            "Example + Root",
+            "--install-o=Example + Root",
             "--install-ou",
             "Development CA",
         ])
@@ -188,8 +213,7 @@ fn writes_configured_issuer_and_subject_names() {
         .args([
             "--issue-cn",
             "service.example.test",
-            "--issue-o",
-            "Example Service",
+            "--issue-o=Example Service",
             "--issue-ou",
             "Web Team",
             "example.test",

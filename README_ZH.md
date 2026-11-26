@@ -48,7 +48,7 @@ $actual -eq $expected
 
 ## 使用方法
 
-所有选项都必须放在证书名称之前。运行 `mkcert --help` 可查看完整的命令行帮助。
+所有选项均以 `--` 开头，并且必须放在证书名称之前。运行 `mkcert --help` 可查看完整的命令行帮助。
 
 ### 安装本地 CA
 
@@ -219,6 +219,22 @@ mkcert --version
 ```
 
 `--ecdsa` 会显式选择 ECDSA P-384，而这已经是默认算法。
+
+## Shell 补全
+
+将 `mkcert` 放入 `PATH` 后，在对应 Shell 里运行命令即可为当前会话启用补全。
+
+| Shell | 启用命令 |
+| --- | --- |
+| Bash | `source <(mkcert --completion bash)` |
+| Zsh | `source <(mkcert --completion zsh)` |
+| Fish | `mkcert --completion fish \| source` |
+| PowerShell | `mkcert --completion powershell \| Out-String \| Invoke-Expression` |
+| Elvish | `eval (mkcert --completion elvish \| slurp)` |
+
+如果 Zsh 尚未初始化补全，先运行 `autoload -Uz compinit && compinit`。要在新会话中自动启用，把对应命令加到 Shell 的启动配置。
+
+补全包括双横线选项、`=` 后的布尔值、文件路径和常用本地主机名。
 
 ## 架构
 

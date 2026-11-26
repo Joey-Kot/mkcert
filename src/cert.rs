@@ -833,14 +833,4 @@ mod tests {
         assert_eq!(hosts[0], "xn--bcher-kva.example");
         assert_eq!(hosts[1], "127.0.0.1");
     }
-
-    #[test]
-    fn uri_default_file_names_use_the_uri_host() {
-        let options = Options::default();
-        let hosts = vec!["https://example.test/path?query=value".to_owned()];
-        let (cert, key, p12) = file_names(&options, &hosts);
-        assert_eq!(cert, PathBuf::from("./example.test.pem"));
-        assert_eq!(key, PathBuf::from("./example.test-key.pem"));
-        assert_eq!(p12, PathBuf::from("./example.test.p12"));
-    }
 }

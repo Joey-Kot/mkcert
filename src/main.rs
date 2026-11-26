@@ -1,6 +1,8 @@
+mod completion;
+
 use anyhow::{Result, bail};
 use mkcert::cert::{Ca, generate_certificate, generate_from_csr, normalize_hosts};
-use mkcert::cli::{Options, ParseOutcome};
+use mkcert::cli::{Options, ParseOutcome, completion_candidates};
 use mkcert::truststore;
 use std::path::PathBuf;
 
@@ -57,6 +59,9 @@ const ADVANCED_USAGE: &str = r#"Advanced options:
 	--caroot
 	    Print the CA certificate and key storage location.
 
+	--completion SHELL
+	    Print completion code for bash, zsh, fish, powershell or elvish.
+
 	$CAROOT (environment variable)
 	    Set the CA certificate and key storage location. (This allows
 	    maintaining multiple local CAs in parallel.)
@@ -76,6 +81,9 @@ fn main() {
 }
 
 fn run() -> Result<()> {
+    if completion::serve(|words, _| Ok(completion_candidates(&words)))? {
+        return Ok(());
+    }
     let args: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -91,8 +99,8 @@ fn run() -> Result<()> {
             print!("{SHORT_USAGE}{ADVANCED_USAGE}");
             return Ok(());
         }
-        Ok(ParseOutcome::ShortHelp) => {
-            print_short_help();
+        Ok(ParseOutcome::Completion(shell)) => {
+            completion::write_registration(shell)?;
             return Ok(());
         }
         Err(error) => {

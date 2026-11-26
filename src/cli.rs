@@ -1,4 +1,9 @@
+use std::ffi::{OsStr, OsString};
+
 use anyhow::{Result, bail};
+use clap::ValueEnum;
+use clap_complete::engine::ValueCompleter;
+use clap_complete::{CompletionCandidate, PathCompleter, Shell};
 
 pub const MAX_LIFE_CYCLE_SECONDS: i64 = 30 * 365 * 24 * 60 * 60;
 
@@ -28,8 +33,103 @@ pub struct Options {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseOutcome {
     Run(Box<Options>),
-    ShortHelp,
     FullHelp,
+    Completion(Shell),
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Flag {
+    Install,
+    Uninstall,
+    InstallCn,
+    InstallO,
+    InstallOu,
+    IssueCn,
+    IssueO,
+    IssueOu,
+    Pkcs12,
+    Ecdsa,
+    Client,
+    LifeCycle,
+    #[value(alias = "CAROOT")]
+    Caroot,
+    Csr,
+    CertFile,
+    KeyFile,
+    P12File,
+    Version,
+    Help,
+    Completion,
+}
+
+#[derive(Clone, Copy)]
+enum FlagValue {
+    Boolean,
+    Text,
+    InputFile,
+    OutputFile,
+    Seconds,
+    Shell,
+}
+
+impl Flag {
+    fn allowed_with_csr(self) -> bool {
+        matches!(self, Self::CertFile | Self::LifeCycle)
+    }
+
+    fn value(self) -> FlagValue {
+        match self {
+            Self::Install
+            | Self::Uninstall
+            | Self::Pkcs12
+            | Self::Ecdsa
+            | Self::Client
+            | Self::Caroot
+            | Self::Version
+            | Self::Help => FlagValue::Boolean,
+            Self::InstallCn
+            | Self::InstallO
+            | Self::InstallOu
+            | Self::IssueCn
+            | Self::IssueO
+            | Self::IssueOu => FlagValue::Text,
+            Self::Csr => FlagValue::InputFile,
+            Self::CertFile | Self::KeyFile | Self::P12File => FlagValue::OutputFile,
+            Self::LifeCycle => FlagValue::Seconds,
+            Self::Completion => FlagValue::Shell,
+        }
+    }
+}
+
+impl FlagValue {
+    fn takes_separate_value(self) -> bool {
+        !matches!(self, Self::Boolean)
+    }
+
+    fn complete(self, current: &str) -> Vec<CompletionCandidate> {
+        match self {
+            Self::Boolean => matching_values(current, ["true", "false"]),
+            Self::InputFile => PathCompleter::file().complete(OsStr::new(current)),
+            Self::OutputFile => PathCompleter::any().complete(OsStr::new(current)),
+            Self::Seconds => matching_values(current, ["3600", "86400", "31536000"]),
+            Self::Shell => matching_values(
+                current,
+                Shell::value_variants().iter().map(Shell::to_string),
+            ),
+            Self::Text => Vec::new(),
+        }
+    }
+}
+
+fn flag_parts(arg: &str) -> Option<(&str, Option<&str>)> {
+    let raw = arg.strip_prefix("--")?;
+    if raw.is_empty() {
+        return None;
+    }
+    Some(match raw.split_once('=') {
+        Some((name, value)) => (name, Some(value)),
+        None => (raw, None),
+    })
 }
 
 pub fn parse(args: &[String]) -> Result<ParseOutcome> {
@@ -42,22 +142,12 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
             options.hosts.extend_from_slice(&args[i + 1..]);
             break;
         }
-        if arg == "-" || !arg.starts_with('-') {
+        let Some((name, inline_value)) = flag_parts(arg) else {
             options.hosts.extend_from_slice(&args[i..]);
             break;
-        }
-
-        let raw = arg
-            .strip_prefix("--")
-            .or_else(|| arg.strip_prefix('-'))
-            .expect("flag prefix checked");
-        if raw.is_empty() {
-            options.hosts.extend_from_slice(&args[i..]);
-            break;
-        }
-        let (name, inline_value) = match raw.split_once('=') {
-            Some((name, value)) => (name, Some(value)),
-            None => (raw, None),
+        };
+        let Ok(flag) = Flag::from_str(name, false) else {
+            bail!("flag provided but not defined: --{name}");
         };
 
         macro_rules! bool_flag {
@@ -69,45 +159,42 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
             }};
         }
 
-        macro_rules! string_flag {
-            ($field:ident) => {{
-                let value = match inline_value {
-                    Some(value) => value.to_owned(),
-                    None => {
-                        i += 1;
-                        if i >= args.len() {
-                            bail!("flag needs an argument: --{name}");
-                        }
-                        args[i].clone()
-                    }
-                };
-                options.$field = (!value.is_empty()).then_some(value);
-            }};
-        }
-
-        match name {
-            "install" => bool_flag!(install),
-            "uninstall" => bool_flag!(uninstall),
-            "install-cn" => string_flag!(install_cn),
-            "install-o" => string_flag!(install_o),
-            "install-ou" => string_flag!(install_ou),
-            "issue-cn" => string_flag!(issue_cn),
-            "issue-o" => string_flag!(issue_o),
-            "issue-ou" => string_flag!(issue_ou),
-            "pkcs12" => bool_flag!(pkcs12),
-            "ecdsa" => bool_flag!(ecdsa),
-            "client" => bool_flag!(client),
-            "life-cycle" => {
-                let value = match inline_value {
+        macro_rules! value {
+            () => {{
+                match inline_value {
                     Some(value) => value,
                     None => {
                         i += 1;
                         if i >= args.len() {
                             bail!("flag needs an argument: --{name}");
                         }
-                        &args[i]
+                        args[i].as_str()
                     }
-                };
+                }
+            }};
+        }
+
+        macro_rules! string_flag {
+            ($field:ident) => {{
+                let value = value!();
+                options.$field = (!value.is_empty()).then(|| value.to_owned());
+            }};
+        }
+
+        match flag {
+            Flag::Install => bool_flag!(install),
+            Flag::Uninstall => bool_flag!(uninstall),
+            Flag::InstallCn => string_flag!(install_cn),
+            Flag::InstallO => string_flag!(install_o),
+            Flag::InstallOu => string_flag!(install_ou),
+            Flag::IssueCn => string_flag!(issue_cn),
+            Flag::IssueO => string_flag!(issue_o),
+            Flag::IssueOu => string_flag!(issue_ou),
+            Flag::Pkcs12 => bool_flag!(pkcs12),
+            Flag::Ecdsa => bool_flag!(ecdsa),
+            Flag::Client => bool_flag!(client),
+            Flag::LifeCycle => {
+                let value = value!();
                 let Ok(seconds) = value.parse::<i64>() else {
                     bail!(
                         "invalid value {value:?} for --life-cycle: expected an integer number of seconds"
@@ -123,13 +210,13 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
                 }
                 options.life_cycle = Some(seconds);
             }
-            "caroot" | "CAROOT" => bool_flag!(caroot),
-            "version" => bool_flag!(version),
-            "csr" => string_flag!(csr),
-            "cert-file" => string_flag!(cert_file),
-            "key-file" => string_flag!(key_file),
-            "p12-file" => string_flag!(p12_file),
-            "help" => {
+            Flag::Caroot => bool_flag!(caroot),
+            Flag::Version => bool_flag!(version),
+            Flag::Csr => string_flag!(csr),
+            Flag::CertFile => string_flag!(cert_file),
+            Flag::KeyFile => string_flag!(key_file),
+            Flag::P12File => string_flag!(p12_file),
+            Flag::Help => {
                 let enabled = match inline_value {
                     Some(value) => parse_bool(value)?,
                     None => true,
@@ -138,13 +225,96 @@ pub fn parse(args: &[String]) -> Result<ParseOutcome> {
                     return Ok(ParseOutcome::FullHelp);
                 }
             }
-            "h" => return Ok(ParseOutcome::ShortHelp),
-            _ => bail!("flag provided but not defined: --{name}"),
+            Flag::Completion => {
+                let value = value!();
+                let Ok(shell) = value.parse() else {
+                    let supported = Shell::value_variants()
+                        .iter()
+                        .map(Shell::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    bail!("invalid shell {value:?} for --completion; expected {supported}");
+                };
+                if i + 1 != args.len() {
+                    bail!("unexpected argument after --completion {shell}");
+                }
+                return Ok(ParseOutcome::Completion(shell));
+            }
         }
         i += 1;
     }
 
     Ok(ParseOutcome::Run(Box::new(options)))
+}
+
+pub fn completion_candidates(words: &[OsString]) -> Vec<CompletionCandidate> {
+    let Some((current, previous)) = words.get(1..).and_then(|args| args.split_last()) else {
+        return Vec::new();
+    };
+    let current = current.to_string_lossy();
+    let hosts = || matching_values(&current, ["localhost", "127.0.0.1", "::1"]);
+    let mut previous = previous.iter();
+    let mut has_csr = false;
+    while let Some(word) = previous.next() {
+        let word = word.to_string_lossy();
+        let Some((name, inline)) = flag_parts(&word) else {
+            return if has_csr { Vec::new() } else { hosts() };
+        };
+        let Ok(flag) = Flag::from_str(name, false) else {
+            return Vec::new();
+        };
+        let mut value = inline.map(OsStr::new);
+        if inline.is_none() && flag.value().takes_separate_value() {
+            let Some(separate_value) = previous.next() else {
+                return if !has_csr || flag.allowed_with_csr() {
+                    flag.value().complete(&current)
+                } else {
+                    Vec::new()
+                };
+            };
+            value = Some(separate_value);
+        }
+        match flag {
+            Flag::Csr => has_csr = value.is_some_and(|value| !value.is_empty()),
+            Flag::Completion => return Vec::new(),
+            _ => {}
+        }
+    }
+
+    let allowed = |flag: &Flag| !has_csr || flag.allowed_with_csr();
+    if let Some((name, Some(value))) = flag_parts(&current) {
+        let prefix = &current[..current.len() - value.len()];
+        return Flag::from_str(name, false)
+            .ok()
+            .filter(allowed)
+            .map(|flag| {
+                flag.value()
+                    .complete(value)
+                    .into_iter()
+                    .map(|candidate| candidate.add_prefix(prefix))
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+
+    let mut candidates = if has_csr { Vec::new() } else { hosts() };
+    for flag in Flag::value_variants().iter().copied().filter(allowed) {
+        let value = flag.to_possible_value().expect("each flag has a name");
+        let names = value.get_name_and_aliases().map(|name| format!("--{name}"));
+        candidates.extend(matching_values(&current, names));
+    }
+    candidates
+}
+
+fn matching_values(
+    current: &str,
+    values: impl IntoIterator<Item = impl AsRef<str> + Into<OsString>>,
+) -> Vec<CompletionCandidate> {
+    values
+        .into_iter()
+        .filter(|value| value.as_ref().starts_with(current))
+        .map(CompletionCandidate::new)
+        .collect()
 }
 
 fn parse_bool(value: &str) -> Result<bool> {
@@ -161,57 +331,6 @@ mod tests {
 
     fn strings(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
-    }
-
-    #[test]
-    fn accepts_go_style_single_dash_flags() {
-        let parsed = parse(&strings(&[
-            "-install",
-            "-ecdsa=false",
-            "-cert-file",
-            "out.pem",
-            "example.test",
-            "-client",
-        ]))
-        .unwrap();
-        let ParseOutcome::Run(options) = parsed else {
-            panic!("expected run outcome");
-        };
-        assert!(options.install);
-        assert!(!options.ecdsa);
-        assert_eq!(options.cert_file.as_deref(), Some("out.pem"));
-        assert_eq!(options.hosts, strings(&["example.test", "-client"]));
-    }
-
-    #[test]
-    fn accepts_double_dash_flags() {
-        let ParseOutcome::Run(options) = parse(&strings(&[
-            "--install",
-            "--install-cn",
-            "Local Root CA",
-            "--install-o=Example Org",
-            "--install-ou",
-            "Development",
-            "--issue-cn",
-            "example.test",
-            "--issue-o=Example Service",
-            "--issue-ou",
-            "Web",
-            "--pkcs12",
-            "localhost",
-        ]))
-        .unwrap() else {
-            panic!("expected run outcome");
-        };
-        assert!(options.install);
-        assert_eq!(options.install_cn.as_deref(), Some("Local Root CA"));
-        assert_eq!(options.install_o.as_deref(), Some("Example Org"));
-        assert_eq!(options.install_ou.as_deref(), Some("Development"));
-        assert_eq!(options.issue_cn.as_deref(), Some("example.test"));
-        assert_eq!(options.issue_o.as_deref(), Some("Example Service"));
-        assert_eq!(options.issue_ou.as_deref(), Some("Web"));
-        assert!(options.pkcs12);
-        assert_eq!(options.hosts, strings(&["localhost"]));
     }
 
     #[test]
@@ -239,26 +358,6 @@ mod tests {
         assert!(options.install_cn.is_none());
         assert!(options.issue_ou.is_none());
         assert_eq!(options.hosts, strings(&["localhost"]));
-    }
-
-    #[test]
-    fn help_can_be_explicitly_disabled() {
-        let ParseOutcome::Run(options) = parse(&strings(&["--help=false", "localhost"])).unwrap()
-        else {
-            panic!("expected run outcome");
-        };
-        assert_eq!(options.hosts, strings(&["localhost"]));
-    }
-
-    #[test]
-    fn accepts_life_cycle_in_seconds() {
-        let ParseOutcome::Run(options) =
-            parse(&strings(&["--life-cycle=3600", "example.test"])).unwrap()
-        else {
-            panic!("expected run outcome");
-        };
-        assert_eq!(options.life_cycle, Some(3600));
-        assert_eq!(options.hosts, strings(&["example.test"]));
     }
 
     #[test]

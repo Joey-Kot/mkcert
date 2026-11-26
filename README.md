@@ -48,7 +48,7 @@ Each archive contains the executable, `README.md`, `README_ZH.md`, `LICENSE`, `N
 
 ## How to use
 
-All options must appear before certificate names. Run `mkcert --help` for the complete command-line help.
+All options start with `--` and must appear before certificate names. Run `mkcert --help` for the complete command-line help.
 
 ### Install the local CA
 
@@ -219,6 +219,22 @@ mkcert --version
 ```
 
 `--ecdsa` explicitly selects ECDSA P-384, which is already the default.
+
+## Shell completion
+
+With `mkcert` on your `PATH`, run the command for your shell to enable completion in the current session.
+
+| Shell | Command |
+| --- | --- |
+| Bash | `source <(mkcert --completion bash)` |
+| Zsh | `source <(mkcert --completion zsh)` |
+| Fish | `mkcert --completion fish \| source` |
+| PowerShell | `mkcert --completion powershell \| Out-String \| Invoke-Expression` |
+| Elvish | `eval (mkcert --completion elvish \| slurp)` |
+
+If Zsh completion has yet to be initialized, run `autoload -Uz compinit && compinit` first. For future sessions, add the corresponding command to your shell startup configuration.
+
+Completion includes double-dash options, boolean values after `=`, file paths, and common local host names.
 
 ## Architecture
 
